@@ -14,5 +14,13 @@
     "time": "오전 11:00",
     "place": "Aggie Park",
     "cancelled": false
+  },
+  {
+    "recurId": "monynrw1feq",
+    "date": "2026-12-27",
+    "title": "주일예배",
+    "time": "오전 11:00",
+    "place": "All Faith Chapel",
+    "cancelled": true
   }
 ]
