@@ -7,5 +7,14 @@
     "place": "All Faith Chapel",
     "start": "2026-01-04",
     "end": "2026-12-27"
+  },
+  {
+    "id": "myb024xlxh7",
+    "title": "주일예배",
+    "dow": 0,
+    "time": "오전 11:00",
+    "place": "All Faith Chapel",
+    "start": "2027-01-10",
+    "end": "2027-04-25"
   }
 ]
