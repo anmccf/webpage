@@ -1,1 +1,37 @@
-[]
+[
+  {
+    "id": "moo1f06mp44",
+    "date": "2026-04-19",
+    "title": "성경퀴즈대회",
+    "time": "오후 1:00",
+    "place": "All Faith Chapel",
+    "detail": ""
+  },
+  {
+    "id": "moqp6jznmzq",
+    "date": "2026-05-06",
+    "title": "졸업식",
+    "time": "오후 2:00 / 오후 7:00",
+    "place": "Reed Arena",
+    "detail": "05/06 7:00 p.m.\nUndergraduates in the School of Public Health\n\n05/07 2:00 p.m.\nUndergraduates in the College of Engineering\n\n05/09 2:00 p.m.\nCollege of Engineering",
+    "endDate": "2026-05-09"
+  },
+  {
+    "id": "mqnc5ihq38e",
+    "date": "2026-06-21",
+    "endDate": "2026-06-21",
+    "title": "주일예배 (HEB)",
+    "time": "오전 11:00",
+    "place": "HEB 110",
+    "detail": "All Faith Chapel이 닫는 관계로 예배가 해양공학건물 110호에서 드려집니다."
+  },
+  {
+    "id": "mos0nevlsag",
+    "date": "2026-06-29",
+    "endDate": "2026-07-02",
+    "title": "2026 KOSTA USA",
+    "time": "",
+    "place": "Wheaton College, IL",
+    "detail": ""
+  }
+]
