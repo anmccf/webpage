@@ -1260,6 +1260,41 @@ async function ghCommit(filename, data) {
   return res.ok;
 }
 
+/* ===== Data-loss guard ===== */
+let DATA_SYNCED = false;
+
+function dataWeight(v) {
+  if (v === null || v === undefined) return 0;
+  if (Array.isArray(v)) return v.reduce((s, x) => s + dataWeight(x), 0);
+  if (typeof v === 'object') return Object.values(v).reduce((s, x) => s + dataWeight(x), 0);
+  if (typeof v === 'string') return v.trim() ? 1 : 0;
+  return 1;
+}
+
+async function ghReadExisting(filename) {
+  try {
+    const { repo, branch, token } = GH;
+    const res = await fetch(`https://api.github.com/repos/${repo}/contents/data/${filename}?ref=${encodeURIComponent(branch || 'main')}&t=${Date.now()}`, {
+      headers: authHeaders(token), cache: 'no-store'
+    });
+    if (!res.ok) return null;
+    const d = await res.json();
+    const txt = decodeURIComponent(escape(atob((d.content || '').replace(/\s/g, ''))));
+    return JSON.parse(txt);
+  } catch (e) { return null; }
+}
+
+async function findShrinkingFiles(files) {
+  const risky = [];
+  for (const f of files) {
+    const old = await ghReadExisting(f.name);
+    if (old === null) continue;
+    const ow = dataWeight(old), nw = dataWeight(f.data);
+    if (ow > 0 && (nw === 0 || (ow >= 20 && nw < ow * 0.5))) risky.push({ name: f.name, oldW: ow, newW: nw });
+  }
+  return risky;
+}
+
 /** Publish ALL content data to GitHub at once. */
 async function publishAll() {
   if (!GH.repo || !GH.token) {
@@ -1313,6 +1348,29 @@ async function publishAll() {
     { name: 'praise.json',    data: { songs: ld(K.songs, {date:'',list:[]}), yt: ld(K.yt,''), notice: ld(K.praiseNotice,''), archive: ld(K.praiseArchive,[]) } },
     { name: 'extras.json',    data: { bibleImg: ld(K.bibleImg,''), contacts: ld(K.contacts,[]), welcome: ld(K.welcomeMsg,''), newsWelcome: ld(K.newsWelcome,{}) } }
   ];
+
+  // Guard 1: never publish before the latest data was loaded in this page view.
+  if (!DATA_SYNCED) {
+    btn.disabled = false;
+    btn.textContent = originalText;
+    toast('⛔ 최신 데이터를 아직 불러오지 못했어요. 새로고침 후 다시 시도해 주세요.');
+    return;
+  }
+  // Guard 2: refuse to silently replace filled files with empty or much smaller data.
+  btn.textContent = '데이터 검사 중...';
+  const risky = await findShrinkingFiles(files);
+  if (risky.length) {
+    const list = risky.map(r => `${r.name} (현재 ${r.oldW}개 항목 → ${r.newW}개)`).join('\n');
+    const okGo = confirm('⚠️ 데이터가 크게 줄어드는 파일이 있어요.\n\n' + list + '\n\n다른 기기나 비운 캐시에서 발행하면 기존 데이터가 지워질 수 있습니다.\n정말 덮어쓸까요? (취소를 권장)');
+    if (!okGo) {
+      btn.disabled = false;
+      btn.textContent = originalText;
+      toast('발행을 취소했어요. 기존 데이터는 그대로입니다.');
+      return;
+    }
+  }
+  btn.textContent = '발행 중...';
+
 
   const errors = [];
   for (const f of files) {
@@ -2087,6 +2145,19 @@ function editNews(id) {
 //  PRAISE / WORSHIP SONGS
 // ══════════════════════════════════════════
 // 공지 텍스트 자동 파싱
+function archiveCurrentPraise(newDate, newList) {
+  const cur = ld(K.songs, { date: '', list: [] });
+  if (!cur.list || !cur.list.length) return false;
+  if (newDate && cur.date === newDate) return false;
+  const same = Array.isArray(newList) && newList.length === cur.list.length && newList.every((s, i) => s.title === cur.list[i].title);
+  if (same) return false;
+  const arch = ld(K.praiseArchive, []);
+  if (cur.date && arch.some(a => a.date === cur.date)) return false;
+  arch.push({ id: uid(), date: cur.date || '', list: cur.list, notice: ld(K.praiseNotice, ''), yt: ld(K.yt, '') });
+  sv(K.praiseArchive, arch);
+  return true;
+}
+
 function parsePraiseNotice() {
   const raw   = document.getElementById('pr-paste').value.trim();
   const date  = document.getElementById('pr-date').value;
@@ -2130,6 +2201,9 @@ function parsePraiseNotice() {
 
   if (!songs.length) { toast('곡 목록을 찾지 못했어요. "1. 제목" 형식인지 확인해 주세요.'); return; }
 
+  // 이전 주 찬양 자동 보관 (새 주 찬양을 등록하면 기존 이번 주 찬양이 이전 주 목록으로 넘어감)
+  const archived = archiveCurrentPraise(date, songs);
+
   // 저장
   const songData = { date: date || '', list: songs };
   sv(K.songs, songData);
@@ -2143,7 +2217,7 @@ function parsePraiseNotice() {
   renderPraise();
   renderAdminSongs();
   document.getElementById('pr-paste').value = '';
-  toast('✅ ' + songs.length + '곡 자동 등록! 발행 버튼으로 반영하세요.');
+  toast('✅ ' + songs.length + '곡 자동 등록!' + (archived ? ' 지난 주 찬양은 이전 주 찬양으로 보관했어요.' : '') + ' 발행 버튼으로 반영하세요.');
 }
 
 function addSong() {
@@ -2153,7 +2227,7 @@ function addSong() {
   if (!title) { toast('찬양 제목을 입력해 주세요.'); return; }
   const songs = ld(K.songs, { date:'', list:[] });
   if (date && songs.date && date !== songs.date) {
-    if (!confirm('날짜가 다릅니다. 기존 목록을 지우고 새로 시작할까요?')) return;
+    archiveCurrentPraise(date);
     songs.list = [];
   }
   if (date) songs.date = date;
@@ -3066,6 +3140,9 @@ async function init() {
       loadDataFile('extras.json'),
       loadDataFile('exceptions.json')
     ]);
+
+    // Mark as synced only when the core files really came from the server.
+    DATA_SYNCED = [bulletins, events, news, settings, ministry, bible, board, recurring, praise, extras, exceptions].every(x => x !== null && x !== undefined);
 
     let changed = false;
     if (bulletins && JSON.stringify(bulletins) !== JSON.stringify(ld(K.b,[]))) { sv(K.b, bulletins); changed = true; }
